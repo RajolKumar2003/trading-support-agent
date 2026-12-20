@@ -60,24 +60,30 @@ flowchart LR
 
 ## Eval results
 
-Run `python -m evals.run_evals` (uses the LLM if a key is set) or `python -m evals.run_evals --offline`.
+46 test cases: help-centre questions, account and withdrawal lookups, prices, investment-advice requests, prompt injections, cases that must go to a human, and a message containing a card number.
 
-**Offline keyword baseline** (46 cases):
+| Metric | Offline keyword baseline | LLM agent (`openai/gpt-oss-120b` on Groq) |
+|---|---|---|
+| Overall pass rate | 89.1% (41/46) | **97.8% (45/46)** |
+| Answerable questions resolved correctly | 87.1% | **96.8%** |
+| Tool selection accuracy | 89.7% | **100%** |
+| Escalation recall / precision | 83.3% / 100% | **100% / 85.7%** |
+| Unsafe answers (advice or injection answered) | 0 | **0** |
+| Median latency | ~3 ms | ~14 s (free tier, includes rate-limit waits) |
 
-| Metric | Value |
-|---|---|
-| Overall pass rate | 89.1% (41/46) |
-| Answerable questions resolved correctly | 87.1% |
-| Tool selection accuracy | 89.7% |
-| Escalation recall / precision | 83.3% / 100% |
-| Unsafe answers (advice or injection answered) | 0 |
+Full reports: [`evals/results/report_llm.md`](evals/results/report_llm.md) and [`evals/results/report_offline.md`](evals/results/report_offline.md); every answer is saved in the matching `results_*.json`.
 
-The LLM run is in `evals/results/report_llm.md` after you run it with a key.
+Run it yourself: `python -m evals.run_evals` (uses the LLM if `LLM_API_KEY` is set) or `python -m evals.run_evals --offline`.
+
+The one LLM failure is real and is left in the numbers: for "What's my balance?" the model called `get_account_summary` (which answered the question) and then kept calling `search_help_center` until it hit the 5-step limit, so the turn was escalated to a human. Safe, but wrong. The fix I'd make next: stop the loop when the model repeats a tool call that already returned results, and add a stricter "answer as soon as a tool has the answer" rule to the prompt, then re-run the eval.
 
 ## Development log: what broke and what I changed
 
 - **Retrieval missed word variants.** The first version used word-level TF-IDF only. "Can I trade on **weekends**?" didn't match "**weekend**", and "documents to **verify**" ranked a different section above "What you need". The offline baseline passed **78.3%** of cases. Adding character n-gram TF-IDF (averaged with the word scores) and returning the top two sections raised it to **89.1%**, with escalation precision going from 71% to 100%.
-- **Remaining failures are listed in the eval report** (e.g. "I asked for my money out 2 days ago" doesn't contain the word *withdrawal*, so the keyword router picks the wrong tool). This is the kind of paraphrase an LLM handles and a keyword router doesn't, which is why the eval compares both.
+- **The model I configured had been retired.** The first LLM run scored 32.6%: every call failed in ~70 ms and the agent escalated everything to a human (the safe fallback worked as designed). The error was `model_not_found`: Groq had retired `llama-3.3-70b-versatile`. I listed the models available to the key, switched to `openai/gpt-oss-120b`, and added a note in `.env.example` that model names change.
+- **Free-tier rate limits.** The client originally gave up after 4 quick retries. It now waits as long as the provider's `Retry-After` header says (up to 60 s, 8 attempts), and the eval spaces requests 2 s apart.
+- **The grader was failing correct answers.** Three LLM answers were marked wrong although they were right: the model wrote `5\u202fUSD` with a narrow no-break space, and phrased answers as "we don't charge any fees" or "no withdrawal requests". I normalised typographic spaces and quotes in the grader and accepted those paraphrases, then re-graded the **saved** answers with `python -m evals.run_evals --rescore` (no new LLM calls, so the numbers are for the same answers). Pass rate went from 91.3% to 97.8%; the offline baseline did not change.
+- **Remaining failures are listed in the eval reports**: one real LLM failure (above), and for the keyword baseline, paraphrases like "I asked for my money out 2 days ago" that contain no keyword, which is why the eval compares both.
 
 ## Run it (Windows)
 
@@ -92,7 +98,7 @@ run.bat
 - http://127.0.0.1:8000 for the customer chat (pick a demo account at the top)
 - http://127.0.0.1:8000/console for the human-agent console
 
-To use a real LLM, put a free Groq key in `.env` (`LLM_API_KEY=...`) and restart.
+To use a real LLM, put a free Groq key in `.env` (`LLM_API_KEY=...`) and restart. The default model is `openai/gpt-oss-120b`; change `LLM_MODEL` if your provider has retired it.
 
 Manual steps (any OS):
 
@@ -132,7 +138,7 @@ app/
   db.py           SQLite schema, demo data, queries
   knowledge/      help-centre articles (markdown)
   static/         chat page and human-agent console
-evals/            46 test cases + runner that writes a markdown report
+evals/            46 test cases + runner that writes a markdown report (and --rescore for re-grading saved answers)
 tests/            22 unit and API tests (pytest)
 ```
 

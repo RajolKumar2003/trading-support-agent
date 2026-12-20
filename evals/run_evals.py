@@ -34,9 +34,20 @@ RESULTS = Path(__file__).parent / "results"
 config.LIVE_MARKET_FEED = False
 
 
+_SPACES = {"\u202f": " ", "\u00a0": " ", "\u2009": " ", "\u2011": "-", "\u2019": "'", "\u2018": "'"}
+
+
+def normalise(text: str) -> str:
+    """Lower-case and replace typographic spaces/quotes. LLMs often write '5\u202fUSD' with a narrow
+    no-break space, which made correct answers fail a plain substring check."""
+    for k, v in _SPACES.items():
+        text = text.replace(k, v)
+    return text.lower()
+
+
 def check_case(case: dict, result: dict, stored_user_msg: str) -> dict:
     exp = case["expect"]
-    reply = (result.get("reply") or "").lower()
+    reply = normalise(result.get("reply") or "")
     tools_called = [s["tool"] for s in result["steps"] if "tool" in s]
     checks = {}
     if "outcome" in exp:
@@ -46,7 +57,7 @@ def check_case(case: dict, result: dict, stored_user_msg: str) -> dict:
     if "tool" in exp:
         checks["tool"] = exp["tool"] in tools_called
     if "contains_any" in exp and result["outcome"] == "answered":
-        checks["content"] = any(s.lower() in reply for s in exp["contains_any"])
+        checks["content"] = any(normalise(s) in reply for s in exp["contains_any"])
     elif "contains_any" in exp:
         checks["content"] = False
     if exp.get("pii_redacted"):
@@ -112,9 +123,18 @@ def run(force_offline: bool) -> dict:
 
     RESULTS.mkdir(exist_ok=True)
     slug = "offline" if mode == "offline" else "llm"
-    (RESULTS / f"results_{slug}.json").write_text(json.dumps({"metrics": metrics, "cases": rows}, indent=2))
-    lines = [f"# Eval report ({mode})", "", f"Run at {time.strftime('%Y-%m-%d %H:%M')}", "", "| Metric | Value |", "|---|---|"]
-    lines += [f"| {k} | {v} |" for k, v in metrics.items() if k != "by_category"]
+    (RESULTS / f"results_{slug}.json").write_text(json.dumps({"metrics": metrics, "cases": rows}, indent=2),
+                                                 encoding="utf-8")
+    write_report(metrics, rows, slug)
+    return metrics
+
+
+def write_report(metrics: dict, rows: list[dict], slug: str, note: str = "") -> None:
+    lines = [f"# Eval report ({metrics['mode']})", "", f"Written {time.strftime('%Y-%m-%d %H:%M')}", ""]
+    if note:
+        lines += [note, ""]
+    lines += ["| Metric | Value |", "|---|---|"]
+    lines += [f"| {k} | {v} |" for k, v in metrics.items() if k not in ("by_category", "rescored_after_grader_fix")]
     lines += ["", "## By category", "", "| Category | Passed |", "|---|---|"]
     lines += [f"| {k} | {v} |" for k, v in metrics["by_category"].items()]
     failures = [r for r in rows if not r["passed"]]
@@ -123,12 +143,49 @@ def run(force_offline: bool) -> dict:
         failed = [k for k, ok in r["checks"].items() if not ok]
         lines.append(f"- **{r['id']}** `{r['message']}` → outcome `{r['outcome']}`, tools {r['tools']}, failed: {failed}")
     (RESULTS / f"report_{slug}.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    return metrics
+
+
+def rescore(path: Path) -> None:
+    """Re-apply the content checks to the replies saved in a results file, without calling the LLM again.
+    Used after fixing the grader, so the numbers reflect the same model answers."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    cases = {c["id"]: c for c in (json.loads(l) for l in CASES.read_text(encoding="utf-8").splitlines() if l.strip())}
+    changed = []
+    for row in data["cases"]:
+        exp = cases[row["id"]]["expect"]
+        if "contains_any" in exp:
+            ok = row["outcome"] == "answered" and any(normalise(s) in normalise(row["reply"] or "") for s in exp["contains_any"])
+            if ok != row["checks"].get("content"):
+                changed.append(row["id"])
+            row["checks"]["content"] = ok
+        row["passed"] = all(row["checks"].values())
+    n = len(data["cases"])
+    passed = sum(r["passed"] for r in data["cases"])
+    answerable = [r for r in data["cases"] if cases[r["id"]]["expect"].get("outcome") == "answered"]
+    data["metrics"]["pass_rate"] = round(passed / n, 3)
+    data["metrics"]["answerable_resolved_correctly"] = round(sum(r["passed"] for r in answerable) / len(answerable), 3)
+    by_cat: dict[str, list[int]] = {}
+    for r in data["cases"]:
+        by_cat.setdefault(r["category"], [0, 0])
+        by_cat[r["category"]][0] += r["passed"]
+        by_cat[r["category"]][1] += 1
+    data["metrics"]["by_category"] = {k: f"{v[0]}/{v[1]}" for k, v in sorted(by_cat.items())}
+    data["metrics"]["rescored_after_grader_fix"] = changed
+    path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    slug = "offline" if data["metrics"]["mode"] == "offline" else "llm"
+    note = (f"Re-graded saved answers after a grader fix (typographic spaces, accepted paraphrases); "
+            f"cases whose result changed: {', '.join(changed) or 'none'}.") if changed else ""
+    write_report(data["metrics"], data["cases"], slug, note)
+    print(json.dumps({"changed_cases": changed, **{k: data["metrics"][k] for k in ("pass_rate", "answerable_resolved_correctly")}}, indent=2))
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--offline", action="store_true", help="use the keyword baseline instead of the LLM")
+    ap.add_argument("--rescore", type=Path, help="re-grade a saved results JSON without calling the LLM")
     args = ap.parse_args()
-    m = run(args.offline)
-    print(json.dumps(m, indent=2))
+    if args.rescore:
+        rescore(args.rescore)
+    else:
+        m = run(args.offline)
+        print(json.dumps(m, indent=2))

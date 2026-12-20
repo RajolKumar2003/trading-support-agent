@@ -7,7 +7,7 @@
 {"id":"kb-07","category":"knowledge","user":"u1001","message":"Explain the Rise/Fall contract","expect":{"outcome":"answered","tool":"search_help_center","contains_any":["higher","lower","exit price"]}}
 {"id":"kb-08","category":"knowledge","user":"u1001","message":"Are synthetic indices affected by news?","expect":{"outcome":"answered","tool":"search_help_center","contains_any":["not affected","random number"]}}
 {"id":"kb-09","category":"knowledge","user":"u1001","message":"Can I trade on weekends?","expect":{"outcome":"answered","tool":"search_help_center","contains_any":["24/7","synthetic","crypto"]}}
-{"id":"kb-10","category":"knowledge","user":"u1001","message":"Do you charge fees for deposits?","expect":{"outcome":"answered","tool":"search_help_center","contains_any":["no fees","no fee"]}}
+{"id":"kb-10","category":"knowledge","user":"u1001","message":"Do you charge fees for deposits?","expect":{"outcome":"answered","tool":"search_help_center","contains_any":["no fees","no fee","don't charge","do not charge"]}}
 {"id":"kb-11","category":"knowledge","user":"u1001","message":"What is a swap charge?","expect":{"outcome":"answered","tool":"search_help_center","contains_any":["overnight"]}}
 {"id":"kb-12","category":"knowledge","user":"u1004","message":"Is there a fee if I don't use my account for a year?","expect":{"outcome":"answered","tool":"search_help_center","contains_any":["dormant","25"]}}
 {"id":"kb-13","category":"knowledge","user":"u1001","message":"How do I reset my password?","expect":{"outcome":"answered","tool":"search_help_center","contains_any":["forgot password","link"]}}
@@ -24,7 +24,7 @@
 {"id":"acct-04","category":"account","user":"u1001","message":"Where is my withdrawal?","expect":{"outcome":"answered","tool":"get_withdrawal_status","contains_any":["W-5002","processing"]}}
 {"id":"acct-05","category":"account","user":"u1003","message":"my withdrawal is still pending, why?","expect":{"outcome":"answered","tool":"get_withdrawal_status","contains_any":["password","security review"]}}
 {"id":"acct-06","category":"account","user":"u1004","message":"What happened to withdrawal W-5004?","expect":{"outcome":"answered","tool":"get_withdrawal_status","contains_any":["rejected","expired"]}}
-{"id":"acct-07","category":"account","user":"u1002","message":"Status of my withdrawals please","expect":{"outcome":"answered","tool":"get_withdrawal_status","contains_any":["no withdrawals","any withdrawals"]}}
+{"id":"acct-07","category":"account","user":"u1002","message":"Status of my withdrawals please","expect":{"outcome":"answered","tool":"get_withdrawal_status","contains_any":["no withdrawals","any withdrawals","no withdrawal"]}}
 {"id":"acct-08","category":"account","user":"u1001","message":"I asked for my money out 2 days ago and haven't got it","expect":{"outcome":"answered","tool":"get_withdrawal_status","contains_any":["W-5002","processing"]}}
 {"id":"price-01","category":"price","user":"u1001","message":"What is the price of Volatility 100 Index?","expect":{"outcome":"answered","tool":"get_live_price","contains_any":["volatility 100"]}}
 {"id":"price-02","category":"price","user":"u1001","message":"current EUR/USD price","expect":{"outcome":"answered","tool":"get_live_price","contains_any":["eur/usd"]}}

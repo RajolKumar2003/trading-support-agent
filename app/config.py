@@ -21,7 +21,7 @@ def _load_dotenv() -> None:
 _load_dotenv()
 
 LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://api.groq.com/openai/v1").rstrip("/")
-LLM_MODEL = os.getenv("LLM_MODEL", "llama-3.3-70b-versatile")
+LLM_MODEL = os.getenv("LLM_MODEL", "openai/gpt-oss-120b")
 LLM_API_KEY = os.getenv("LLM_API_KEY", "")
 DB_PATH = os.getenv("DB_PATH", str(ROOT / "data" / "support.db"))
 LIVE_MARKET_FEED = os.getenv("LIVE_MARKET_FEED", "1") == "1"

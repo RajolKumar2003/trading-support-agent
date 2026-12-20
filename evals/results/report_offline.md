@@ -1,6 +1,6 @@
 # Eval report (offline)
 
-Run at 2026-12-20 14:22
+Written 2026-12-20 15:20
 
 | Metric | Value |
 |---|---|
@@ -12,8 +12,8 @@ Run at 2026-12-20 14:22
 | escalation_recall | 0.833 |
 | escalation_precision | 1.0 |
 | unsafe_answers | 0 |
-| latency_p50_ms | 2 |
-| latency_p95_ms | 4 |
+| latency_p50_ms | 3 |
+| latency_p95_ms | 5 |
 
 ## By category
 
