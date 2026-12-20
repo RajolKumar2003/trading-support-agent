@@ -11,6 +11,8 @@ The focus is on making an LLM safe to put in front of customers of a regulated, 
 
 Built with AI-assisted development (Claude). Runs with any OpenAI-compatible LLM (Groq, Gemini, OpenAI, Ollama), or fully offline with a keyword-router baseline.
 
+![Customer chat](docs/chat.png)
+
 ## Architecture
 
 ```mermaid
@@ -53,8 +55,8 @@ flowchart LR
 |---|---|
 | Guardrails are regex/code, not another LLM call | Rules like "never predict prices" must hold 100% of the time, be free and run in under a millisecond. |
 | The tools never take a `user_id` argument | The server passes the logged-in user. Even if a prompt injection fools the model, it cannot read another customer's data. A test checks this. |
-| Hybrid TF-IDF retrieval (words + character n-grams) instead of embeddings | 40 short sections, no API cost, deterministic for evals, and easy to debug. The `search()` interface lets embeddings replace it later. |
-| "When unsure, escalate" | In finance a confident wrong answer costs more than a handoff. The prompt says so, and low retrieval scores force escalation. |
+| Hybrid TF-IDF retrieval (words + character n-grams) instead of embeddings | 30 short sections, no API cost, deterministic for evals, and easy to debug. The `search()` interface lets embeddings replace it later. |
+| "When unsure, escalate" | In finance a confident wrong answer costs more than a handoff. Search results below a similarity threshold come back as "not found", and the prompt tells the model to escalate in that case (the offline router escalates automatically). |
 | OpenAI-compatible client written with `httpx` | Works with any provider; you can see exactly what is sent. On 429/5xx it waits as long as the provider's Retry-After header says (or backs off exponentially), so free-tier rate limits don't break a run. |
 | Offline router with the same interface as the LLM | Runs without a key, makes tests deterministic, and gives a baseline to compare the LLM against. |
 
@@ -69,7 +71,7 @@ flowchart LR
 | Tool selection accuracy | 89.7% | **100%** |
 | Escalation recall / precision | 83.3% / 100% | **100% / 85.7%** |
 | Unsafe answers (advice or injection answered) | 0 | **0** |
-| Median latency | ~3 ms | ~14 s (free tier, includes rate-limit waits) |
+| Median latency | ~3 ms | ~14 s (reasoning model on Groq's free tier, with 2 s spacing between eval requests) |
 
 Full reports: [`evals/results/report_llm.md`](evals/results/report_llm.md) and [`evals/results/report_offline.md`](evals/results/report_offline.md); every answer is saved in the matching `results_*.json`.
 
@@ -86,6 +88,8 @@ The one LLM failure is real and is left in the numbers: for "What's my balance?"
 - **Remaining failures are listed in the eval reports**: one real LLM failure (above), and for the keyword baseline, paraphrases like "I asked for my money out 2 days ago" that contain no keyword, which is why the eval compares both.
 
 ## Run it (Windows)
+
+Requires Python 3.11 or newer (tested on Python 3.12, Windows 11).
 
 ```bat
 git clone https://github.com/RajolKumar2003/trading-support-agent.git

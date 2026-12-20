@@ -4,7 +4,7 @@ Each markdown file is split into sections at '##' headings. Sections are indexed
 with TF-IDF (word features and character n-gram features) and ranked by cosine
 similarity.
 
-Why TF-IDF and not embeddings? The help centre is small (~40 sections), TF-IDF
+Why TF-IDF and not embeddings? The help centre is small (~30 sections), TF-IDF
 needs no API calls, is deterministic (good for tests and evals) and is easy to
 debug: you can see exactly which words matched. The `search` interface is the
 only thing the agent depends on, so it can be swapped for an embedding model
