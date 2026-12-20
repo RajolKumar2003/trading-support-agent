@@ -77,7 +77,7 @@ def run(force_offline: bool) -> dict:
         stored = db.get_messages(conv)[0]["content"]
         rows.append(check_case(case, result, stored))
         if llm.name != "offline":
-            time.sleep(0.5)  # be gentle with free-tier rate limits
+            time.sleep(2)  # stay under free-tier requests-per-minute limits
 
     # ---- metrics ----
     by_cat = defaultdict(lambda: [0, 0])

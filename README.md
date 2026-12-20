@@ -55,7 +55,7 @@ flowchart LR
 | The tools never take a `user_id` argument | The server passes the logged-in user. Even if a prompt injection fools the model, it cannot read another customer's data. A test checks this. |
 | Hybrid TF-IDF retrieval (words + character n-grams) instead of embeddings | 40 short sections, no API cost, deterministic for evals, and easy to debug. The `search()` interface lets embeddings replace it later. |
 | "When unsure, escalate" | In finance a confident wrong answer costs more than a handoff. The prompt says so, and low retrieval scores force escalation. |
-| OpenAI-compatible client written with `httpx` | Works with any provider; you can see exactly what is sent. Retries with backoff on 429/5xx for free tiers. |
+| OpenAI-compatible client written with `httpx` | Works with any provider; you can see exactly what is sent. On 429/5xx it waits as long as the provider's Retry-After header says (or backs off exponentially), so free-tier rate limits don't break a run. |
 | Offline router with the same interface as the LLM | Runs without a key, makes tests deterministic, and gives a baseline to compare the LLM against. |
 
 ## Eval results
@@ -133,7 +133,7 @@ app/
   knowledge/      help-centre articles (markdown)
   static/         chat page and human-agent console
 evals/            46 test cases + runner that writes a markdown report
-tests/            21 unit and API tests (pytest)
+tests/            22 unit and API tests (pytest)
 ```
 
 ## Limitations and next steps

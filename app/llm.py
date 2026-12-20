@@ -23,6 +23,20 @@ class LLMError(RuntimeError):
     pass
 
 
+MAX_RETRIES = 8
+
+
+def _retry_delay(resp: httpx.Response, attempt: int) -> float:
+    """Seconds to wait before retrying: the provider's Retry-After if given, else 2, 4, 8... capped at 60."""
+    header = resp.headers.get("retry-after")
+    try:
+        if header is not None:
+            return min(float(header) + 0.5, 60.0)
+    except ValueError:
+        pass
+    return min(2.0 ** (attempt + 1), 60.0)
+
+
 class OpenAIChat:
     name = "llm"
 
@@ -38,11 +52,12 @@ class OpenAIChat:
             payload["tools"] = tools
             payload["tool_choice"] = "auto"
         headers = {"Authorization": f"Bearer {self.api_key}"}
-        # Free tiers rate-limit; retry with exponential backoff on 429 / 5xx.
-        for attempt in range(4):
+        # Free tiers rate-limit (requests and tokens per minute). On 429 / 5xx, wait as long
+        # as the provider's Retry-After header says (or back off exponentially) and retry.
+        for attempt in range(MAX_RETRIES):
             resp = self.client.post(f"{self.base_url}/chat/completions", json=payload, headers=headers)
             if resp.status_code == 429 or resp.status_code >= 500:
-                time.sleep(2 ** attempt)
+                time.sleep(_retry_delay(resp, attempt))
                 continue
             if resp.status_code != 200:
                 raise LLMError(f"{resp.status_code}: {resp.text[:300]}")

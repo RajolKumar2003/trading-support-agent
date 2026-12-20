@@ -80,3 +80,11 @@ def test_card_number_never_stored():
     agent.handle_message(conv, "my card 4111 1111 1111 1111 was charged twice",
                          llm=ScriptedLLM([{"role": "assistant", "content": "Sorry about that."}]))
     assert all("4111" not in m["content"] for m in db.get_messages(conv))
+
+
+def test_retry_delay_uses_retry_after_header():
+    import httpx
+    from app.llm import _retry_delay
+    assert _retry_delay(httpx.Response(429, headers={"retry-after": "7"}), 0) == 7.5
+    assert _retry_delay(httpx.Response(429), 0) == 2.0
+    assert _retry_delay(httpx.Response(503), 10) == 60.0
