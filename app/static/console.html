@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Human Agent Console</title>
+<style>
+  :root { --bg:#f4f5f7; --card:#fff; --ink:#1d2330; --muted:#6b7280; --line:#e3e6eb; --warn:#b45309; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--ink); }
+  header { display:flex; align-items:center; gap:16px; padding:12px 20px; background:var(--card); border-bottom:1px solid var(--line); }
+  header h1 { font-size:17px; margin:0; flex:1; }
+  header a { color:var(--muted); font-size:13px; }
+  .layout { display:grid; grid-template-columns:320px 1fr; gap:16px; padding:16px; max-width:1200px; margin:auto; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  .item { padding:10px; border-radius:8px; cursor:pointer; border:1px solid transparent; }
+  .item:hover, .item.active { background:#f0f2f6; border-color:var(--line); }
+  .reason { font-size:12px; color:var(--warn); font-weight:600; text-transform:uppercase; letter-spacing:.03em; }
+  .small { font-size:12px; color:var(--muted); }
+  .msg { padding:8px 11px; border-radius:10px; margin:6px 0; white-space:pre-wrap; max-width:85%; }
+  .user { background:#1d2330; color:#fff; margin-left:auto; }
+  .assistant { background:#eef1f6; }
+  .human_agent { background:#fff4d6; }
+  #thread { height:50vh; overflow-y:auto; display:flex; flex-direction:column; }
+  textarea { width:100%; font:inherit; padding:10px; border:1px solid var(--line); border-radius:8px; min-height:80px; }
+  button { font:inherit; padding:9px 14px; border:none; border-radius:8px; background:#1d2330; color:#fff; cursor:pointer; }
+  .stats { display:flex; gap:18px; font-size:13px; color:var(--muted); }
+  .stats b { color:var(--ink); }
+  .empty { color:var(--muted); padding:20px; text-align:center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Human agent console</h1>
+  <div class="stats" id="stats"></div>
+  <a href="/">← Customer chat</a>
+</header>
+<div class="layout">
+  <div class="card"><b>Open escalations</b><div id="list"></div></div>
+  <div class="card" id="detail"><div class="empty">Select an escalation</div></div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+let current = null;
+async function api(p, o = {}) { const r = await fetch(p, { headers: { "Content-Type": "application/json" }, ...o }); if (!r.ok) throw new Error(await r.text()); return r.json(); }
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+async function loadList() {
+  const items = await api("/api/escalations");
+  $("list").innerHTML = items.length ? "" : '<div class="empty">Nothing waiting 🎉</div>';
+  items.forEach((e) => {
+    const d = document.createElement("div");
+    d.className = "item" + (current && current.id === e.id ? " active" : "");
+    d.innerHTML = `<div class="reason">${esc(e.reason)}</div><div>${esc(e.user_id)} · conversation #${e.conversation_id}</div><div class="small">${new Date(e.created_at * 1000).toLocaleTimeString()}</div>`;
+    d.onclick = () => open(e);
+    $("list").appendChild(d);
+  });
+  const s = await api("/api/stats");
+  $("stats").innerHTML = `<span>messages <b>${s.total_messages}</b></span><span>bot resolution <b>${s.bot_resolution_rate === null ? "–" : Math.round(s.bot_resolution_rate * 100) + "%"}</b></span>`;
+}
+
+async function open(e) {
+  current = e;
+  const c = await api(`/api/conversations/${e.conversation_id}`);
+  $("detail").innerHTML = `
+    <div class="reason">${esc(e.reason)}</div>
+    <p class="small"><b>Bot summary:</b> ${esc(e.summary)}</p>
+    <div id="thread"></div>
+    <textarea id="reply" placeholder="Reply to the customer…"></textarea>
+    <p><label><input type="checkbox" id="close"> Resolve and hand back to the bot</label></p>
+    <button id="sendReply">Send reply</button>`;
+  c.messages.forEach((m) => $("thread").insertAdjacentHTML("beforeend", `<div class="msg ${m.role}">${esc(m.content)}</div>`));
+  $("thread").scrollTop = $("thread").scrollHeight;
+  $("sendReply").onclick = async () => {
+    const text = $("reply").value.trim(); if (!text) return;
+    await api(`/api/escalations/${e.id}/reply`, { method: "POST", body: JSON.stringify({ message: text, close: $("close").checked }) });
+    if ($("close").checked) { current = null; $("detail").innerHTML = '<div class="empty">Resolved</div>'; } else open(e);
+    loadList();
+  };
+  loadList();
+}
+loadList(); setInterval(loadList, 5000);
+</script>
+</body>
+</html>

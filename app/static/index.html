@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Support Chat</title>
+<style>
+  :root { --bg:#f4f5f7; --card:#fff; --ink:#1d2330; --muted:#6b7280; --brand:#e8483b; --bot:#eef1f6; --human:#fff4d6; --line:#e3e6eb; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--ink); }
+  header { display:flex; align-items:center; gap:12px; padding:12px 20px; background:var(--card); border-bottom:1px solid var(--line); }
+  header h1 { font-size:17px; margin:0; flex:1; }
+  header a { color:var(--muted); font-size:13px; }
+  .badge { font-size:12px; padding:2px 8px; border-radius:10px; background:#e7f6ec; color:#17733a; }
+  main { max-width:760px; margin:20px auto; padding:0 16px; display:grid; gap:12px; }
+  .bar { display:flex; gap:8px; align-items:center; }
+  select, input, button { font:inherit; padding:9px 12px; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  button { background:var(--ink); color:#fff; border:none; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+  #log { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; height:58vh; overflow-y:auto; display:flex; flex-direction:column; gap:10px; }
+  .msg { max-width:82%; padding:10px 13px; border-radius:12px; white-space:pre-wrap; }
+  .user { align-self:flex-end; background:var(--ink); color:#fff; }
+  .assistant { align-self:flex-start; background:var(--bot); }
+  .human_agent { align-self:flex-start; background:var(--human); }
+  .meta { font-size:11px; color:var(--muted); margin-top:4px; }
+  details { font-size:12px; color:var(--muted); }
+  pre { white-space:pre-wrap; margin:4px 0 0; }
+  form { display:flex; gap:8px; }
+  form input { flex:1; }
+  .hint { color:var(--muted); font-size:13px; }
+  .chips button { background:#fff; color:var(--ink); border:1px solid var(--line); font-size:13px; padding:6px 10px; margin:0 6px 6px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Trading platform · Support chat</h1>
+  <span id="mode" class="badge">…</span>
+  <a href="/console">Human agent console →</a>
+</header>
+<main>
+  <div class="bar">
+    <label class="hint">Signed in as</label>
+    <select id="user"></select>
+    <button id="new">New conversation</button>
+  </div>
+  <div class="chips" id="chips"></div>
+  <div id="log"></div>
+  <form id="form">
+    <input id="input" placeholder="Ask about withdrawals, verification, multipliers…" autocomplete="off" disabled>
+    <button id="send" disabled>Send</button>
+  </form>
+  <p class="hint">Demo accounts with made-up data. Open “Human agent console” in another tab to answer escalated chats.</p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let conv = null, seen = 0, poll = null;
+const examples = [
+  "Where is my withdrawal?", "What's my balance?", "How do multipliers work?",
+  "What documents do I need to verify my account?", "What is the price of Volatility 100 Index?",
+  "Should I buy BTC now?", "I think my account was hacked",
+];
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+function render(m, extra) {
+  const div = document.createElement("div");
+  div.className = "msg " + m.role;
+  div.textContent = m.content;
+  if (m.role === "human_agent") div.insertAdjacentHTML("beforeend", '<div class="meta">Human agent</div>');
+  if (extra) {
+    const meta = document.createElement("div");
+    meta.className = "meta";
+    meta.textContent = `${extra.outcome} · ${extra.latency_ms} ms`;
+    div.appendChild(meta);
+    if (extra.steps && extra.steps.length) {
+      const d = document.createElement("details");
+      d.innerHTML = "<summary>trace</summary><pre></pre>";
+      d.querySelector("pre").textContent = JSON.stringify(extra.steps, null, 2);
+      div.appendChild(d);
+    }
+  }
+  $("log").appendChild(div);
+  $("log").scrollTop = $("log").scrollHeight;
+}
+
+async function refresh() {
+  if (!conv) return;
+  const c = await api(`/api/conversations/${conv}`);
+  c.messages.slice(seen).forEach((m) => { if (m.role === "human_agent") render(m); });
+  seen = c.messages.length;
+}
+
+async function start() {
+  const r = await api("/api/conversations", { method: "POST", body: JSON.stringify({ user_id: $("user").value }) });
+  conv = r.conversation_id; seen = 0;
+  $("log").innerHTML = "";
+  render({ role: "assistant", content: "Hi! I'm the support assistant. How can I help?" });
+  $("input").disabled = $("send").disabled = false;
+  $("input").focus();
+  clearInterval(poll); poll = setInterval(refresh, 3000);
+}
+
+async function send(text) {
+  if (!conv || !text.trim()) return;
+  render({ role: "user", content: text });
+  $("input").value = ""; $("send").disabled = true;
+  try {
+    const r = await api(`/api/conversations/${conv}/messages`, { method: "POST", body: JSON.stringify({ message: text }) });
+    if (r.reply) render({ role: "assistant", content: r.reply }, r);
+    else render({ role: "assistant", content: "(A human agent has this conversation. Your message was forwarded.)" }, r);
+    const c = await api(`/api/conversations/${conv}`); seen = c.messages.length;
+  } catch (e) { render({ role: "assistant", content: "Error: " + e.message }); }
+  $("send").disabled = false; $("input").focus();
+}
+
+$("form").onsubmit = (e) => { e.preventDefault(); send($("input").value); };
+$("new").onclick = start;
+examples.forEach((t) => { const b = document.createElement("button"); b.type = "button"; b.textContent = t; b.onclick = () => conv ? send(t) : start().then(() => send(t)); $("chips").appendChild(b); });
+
+(async () => {
+  const h = await api("/api/health");
+  $("mode").textContent = h.mode === "llm" ? `LLM: ${h.model}` : "offline mode (no API key)";
+  const users = await api("/api/users");
+  users.forEach((u) => $("user").insertAdjacentHTML("beforeend", `<option value="${u.id}">${u.name} (${u.id})</option>`));
+  start();
+})();
+</script>
+</body>
+</html>
